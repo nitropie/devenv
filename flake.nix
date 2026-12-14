@@ -23,13 +23,11 @@
       packages = eachSystem (pkgs: {
         check-comments = pkgs.callPackage ./pkgs/check-comments { };
         check-bead-refs = pkgs.callPackage ./pkgs/check-bead-refs { };
-        check-enc = pkgs.callPackage ./pkgs/check-enc { };
       });
 
       checks = eachSystem (pkgs: {
         check-comments = self.packages.${pkgs.stdenv.hostPlatform.system}.check-comments;
         check-bead-refs = self.packages.${pkgs.stdenv.hostPlatform.system}.check-bead-refs;
-        check-enc = self.packages.${pkgs.stdenv.hostPlatform.system}.check-enc;
       });
 
       devenvModules = rec {

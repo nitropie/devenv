@@ -10,7 +10,6 @@
 
   packages = with pkgs; [
     python3
-    yq-go
   ];
 
   git-hooks.hooks = {

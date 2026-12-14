@@ -86,19 +86,6 @@ in
         description = "Additional repo-relative file paths excluded by check-bead-refs.";
       };
     };
-
-    checkEnc = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Enable the check-enc CLI wrapper and pre-commit hook.";
-      };
-      files = lib.mkOption {
-        type = lib.types.str;
-        default = ".*\\.sec\\.yaml$";
-        description = "Regex matching SOPS-encrypted YAML files checked by check-enc.";
-      };
-    };
   };
 
   config = {
@@ -112,24 +99,12 @@ in
         check-bead-refs.exec = ''
           exec ${lib.getExe pkgSet.check-bead-refs} ${lib.escapeShellArgs beadArgs} "$@"
         '';
-      }
-      // lib.optionalAttrs cfg.checkEnc.enable {
-        check-enc.exec = ''
-          exec ${lib.getExe pkgSet.check-enc} "$@"
-        '';
       };
 
     git-hooks.hooks = {
       prettier = {
         enable = lib.mkDefault true;
         files = lib.mkDefault ".*\\.json$";
-      };
-
-      check-enc = lib.mkIf cfg.checkEnc.enable {
-        enable = true;
-        entry = "check-enc";
-        pass_filenames = true;
-        files = cfg.checkEnc.files;
       };
 
       check-comments = lib.mkIf cfg.checkComments.enable {
