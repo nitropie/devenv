@@ -1,20 +1,26 @@
-name: CI
+name: Run CI checks
 
-on:
-  push:
-    branches: [main]
+on: # yamllint disable-line rule:truthy
   pull_request:
+    types: [opened, synchronize, labeled]
+    branches:
+      - "**"
 
 jobs:
-  checks:
+  test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      BOT_NAME: github-actions[bot]
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v17
         with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-
-      - name: Run flake checks
-        run: nix flake check --print-build-logs
+          name: devenv
+      - run: nix profile add nixpkgs#devenv
+      - run: devenv test --dont-override-dotfile
