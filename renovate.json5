@@ -1,0 +1,115 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    ":timezone(Europe/Prague)",
+  ],
+  "commitMessageTopic": "{{depName}}",
+  "commitMessageExtra": "to {{newVersion}}",
+  "commitMessageSuffix": "",
+  "dependencyDashboardTitle": "Dependency Dashboard 🤖",
+  "suppressNotifications": ["prEditedNotification", "prIgnoreNotification"],
+  // Allow autofix commits pushed by GitHub Actions (e.g. formatters, code generators)
+  // to be overwritten when Renovate rebases a branch.
+  "gitIgnoredAuthors": [
+    "41898282+github-actions[bot]@users.noreply.github.com",
+  ],
+  "rebaseWhen": "conflicted",
+  "ignorePaths": ["**/*.sec.*"],
+  "lockFileMaintenance": {
+    "enabled": true,
+  },
+  // GitHub Actions Renovate configuration for managing workflow updates
+  "github-actions": {
+    "fileMatch": [
+      "\\.github/workflows/.*\\.ya?ml$", // Matches all workflow YAML files
+      "\\.github/workflows/.*\\.ya?ml\\.j2$" // Matches Jinja2 templated workflow files
+    ],
+    "enabled": true, // Enable GitHub Actions updates
+    "updateTypes": ["major", "minor", "patch", "digest", "pin"], // Allow updates for all version types
+    "semanticCommitScope": "github-action",
+    "branchPrefix": "renovate/gha-",
+  },
+
+  // Dockerfile Renovate configuration for managing image updates
+  "docker": {
+    "fileMatch": [
+      "Dockerfile$", // Matches Dockerfile files regardless of their path
+      "docker-compose\\.ya?ml$", // Matches docker-compose files
+      "docker-compose\\.ya?ml\\.j2$", // Matches Jinja2 templated docker-compose files
+      "\\.github/workflows/.*\\.ya?ml$", // Matches all workflow YAML files
+      "\\.github/workflows/.*\\.ya?ml\\.j2$", // Matches Jinja2 templated workflow files
+    ],
+    "branchPrefix": "renovate/container-",
+    "enabled": true, // Enable image updates
+    "updateTypes": ["major", "minor", "patch", "digest", "pin"], // Allow updates for all version types
+    "semanticCommitScope": "container",
+  },
+
+  // Go modules Renovate configuration
+  "gomod": {
+    "enabled": true,
+    "branchPrefix": "renovate/go-",
+    "semanticCommitScope": "deps",
+  },
+
+  "labels": ["dep"],
+
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["dep/type:major"],
+    },
+    {
+      "matchUpdateTypes": ["minor"],
+      "addLabels": ["dep/type:minor"],
+    },
+    {
+      "matchUpdateTypes": ["patch"],
+      "addLabels": ["dep/type:patch"],
+    },
+    {
+      "matchUpdateTypes": ["digest"],
+      "addLabels": ["dep/type:digest"],
+    },
+    {
+      "matchDatasources": ["github-releases", "github-tags"],
+      "addLabels": ["dep/source:github"],
+    },
+    {
+      "matchDatasources": ["docker"],
+      "addLabels": ["dep/source:container"],
+    },
+    {
+      "matchDatasources": ["helm"],
+      "addLabels": ["dep/source:helm"],
+    },
+    {
+      "matchDatasources": ["terraform-provider"],
+      "addLabels": ["dep/source:terraform"],
+    },
+    {
+      "matchDatasources": ["npm"],
+      "addLabels": ["dep/source:npm"],
+    },
+    {
+      "matchDatasources": ["nix"],
+      "addLabels": ["dep/source:nix"],
+    },
+    {
+      "matchDatasources": ["rubygems", "ruby-version"],
+      "addLabels": ["dep/source:ruby"],
+    },
+    {
+      "matchManagers": ["gomod"],
+      "semanticCommitScope": "deps",
+      "addLabels": ["dep/source:go"],
+    },
+    {
+      "matchDatasources": ["go", "golang-version"],
+      "addLabels": ["dep/source:go"],
+    },
+  ],
+}i
