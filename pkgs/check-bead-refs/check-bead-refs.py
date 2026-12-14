@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
 import sys
@@ -24,15 +23,13 @@ EXTENSIONS = {
     ".zsh",
     ".json",
 }
-CORPUS_REL = "hack/bead-ref-corpus.json"
-DEFAULT_CORPUS = Path(__file__).with_name("bead-ref-corpus.json")
 BASELINE_REL = "hack/comment-baseline.json"
 EXCLUDED_PREFIXES = (".beads/", "docs/", "CHANGELOG", "nix/", "deps/")
-EXCLUDED_FILES = (BASELINE_REL, CORPUS_REL)
+EXCLUDED_FILES = (BASELINE_REL,)
 EXCLUSION_LABELS = EXCLUDED_PREFIXES + EXCLUDED_FILES
 TRUNCATE = 200
 
-FULL_RE = r"bad-penguin-[a-z0-9]+(?:\.[a-z0-9]+)*"
+DEFAULT_PREFIX = "bad-penguin"
 SHORTHAND_RE = (
     r"(?<![\w:])"
     r"\((?:"
@@ -45,15 +42,13 @@ SHORTHAND_RE = (
 HELP = """\
 Reject full bead ids and parenthesised shorthand in owned source and config.
 
-The full-id pattern and the parenthesised shorthand pattern are frozen and
-validated against hack/bead-ref-corpus.json on every run: every positive must
-match, every negative and expected miss must not. A corpus that stops obeying
-the patterns fails the run instead of scanning. Bare shorthand in running text
-is not detected by this tool; review covers it.
+Any token starting with `<prefix>-` (default `bad-penguin-`) is flagged as a
+full id. Parenthesised shorthand such as `(abk.1)` is also flagged. Bare
+shorthand in running text is not detected by this tool; review covers it.
 
 Modes:
-  check-bead-refs.py FILE...   hook mode: scan only the files given
-  check-bead-refs.py --all     full-tree mode: every git ls-files entry
+  check-bead-refs FILE...   hook mode: scan only the files given
+  check-bead-refs --all     full-tree mode: every git ls-files entry
 
 The first output line names the mode and the file count. The exclusion list is
 printed on every run. A hit prints:
@@ -64,6 +59,14 @@ Exit codes: 0 clean, 1 hit, 2 usage or repository error.
 
 class ToolError(Exception):
     pass
+
+
+def compile_full_pattern(prefix: str = DEFAULT_PREFIX) -> re.Pattern[str]:
+    return re.compile(rf"{re.escape(prefix)}-[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+FULL_PATTERN = compile_full_pattern()
+SHORTHAND_PATTERN = re.compile(SHORTHAND_RE)
 
 
 def repo_root(start: Path) -> Path:
@@ -85,7 +88,11 @@ def relative_key(root: Path, path: Path) -> str | None:
         return None
 
 
-def excluded(key: str, excluded_prefixes: tuple[str, ...], excluded_files: tuple[str, ...]) -> bool:
+def excluded(
+    key: str,
+    excluded_prefixes: tuple[str, ...],
+    excluded_files: tuple[str, ...],
+) -> bool:
     if any(key.startswith(prefix) for prefix in excluded_prefixes):
         return True
     return key in excluded_files
@@ -120,51 +127,16 @@ def selected_files(root: Path, arguments: list[str], all_files: bool) -> list[Pa
     return files
 
 
-def resolve_corpus_path(root: Path, corpus_arg: str | None) -> Path:
-    if corpus_arg is not None:
-        return Path(corpus_arg)
-    if DEFAULT_CORPUS.exists():
-        return DEFAULT_CORPUS
-    return root / CORPUS_REL
-
-
-def load_corpus(path: Path) -> dict[str, list[str]]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise ToolError(f"cannot read {path}: {error}") from error
-    if not isinstance(data, dict):
-        raise ToolError(f"{path} must be a JSON object")
-    corpus = {}
-    for key in ("positives", "negatives", "expectedMisses"):
-        values = data.get(key)
-        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
-            raise ToolError(f"{path} has an invalid {key} list")
-        corpus[key] = values
-    return corpus
-
-
-FULL_PATTERN = re.compile(FULL_RE)
-SHORTHAND_PATTERN = re.compile(SHORTHAND_RE)
-
-
-def find_refs(text: str) -> list[tuple[str, str]]:
+def find_refs(
+    text: str,
+    full_pattern: re.Pattern[str] = FULL_PATTERN,
+) -> list[tuple[str, str]]:
     found = []
-    for match in FULL_PATTERN.finditer(text):
+    for match in full_pattern.finditer(text):
         found.append(("full id", match.group(0)))
     for match in SHORTHAND_PATTERN.finditer(text):
         found.append(("shorthand", match.group(0)))
     return found
-
-
-def validate_corpus(corpus: dict[str, list[str]]) -> None:
-    for value in corpus["positives"]:
-        if not find_refs(value):
-            raise ToolError(f"{CORPUS_REL}: positive does not match: {value}")
-    for key in ("negatives", "expectedMisses"):
-        for value in corpus[key]:
-            if find_refs(value):
-                raise ToolError(f"{CORPUS_REL}: {key} entry matches: {value}")
 
 
 def truncate(line: str) -> str:
@@ -179,6 +151,7 @@ def scan_file(
     path: Path,
     excluded_prefixes: tuple[str, ...],
     excluded_files: tuple[str, ...],
+    full_pattern: re.Pattern[str] = FULL_PATTERN,
 ) -> list[str]:
     key = relative_key(root, path)
     if key is None:
@@ -193,7 +166,7 @@ def scan_file(
         raise ToolError(f"cannot read {key}: {error}") from error
     hits = []
     for number, line in enumerate(text.splitlines(), 1):
-        for pattern, _token in find_refs(line):
+        for pattern, _token in find_refs(line, full_pattern):
             hits.append(f"{key}:{number}: {truncate(line)} ({pattern})")
     return hits
 
@@ -211,9 +184,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="scan every tracked file in the repository",
     )
     parser.add_argument(
-        "--corpus",
-        default=None,
-        help="path to bead-ref-corpus.json (defaults to bundled corpus)",
+        "--prefix",
+        default=DEFAULT_PREFIX,
+        help=f"bead id prefix to reject (default: {DEFAULT_PREFIX})",
     )
     parser.add_argument(
         "--exclude-prefix",
@@ -248,11 +221,9 @@ def run(argv: list[str]) -> int:
     excluded_prefixes = EXCLUDED_PREFIXES + tuple(args.exclude_prefix)
     excluded_files = EXCLUDED_FILES + tuple(args.exclude_file)
     exclusion_labels = excluded_prefixes + excluded_files
+    full_pattern = compile_full_pattern(args.prefix)
     try:
         root = repo_root(Path.cwd())
-        corpus_path = resolve_corpus_path(root, args.corpus)
-        corpus = load_corpus(corpus_path)
-        validate_corpus(corpus)
         files = selected_files(root, args.files, args.all_files)
     except ToolError as error:
         print(f"check-bead-refs: {error}", file=sys.stderr)
@@ -262,7 +233,9 @@ def run(argv: list[str]) -> int:
     print(f"check-bead-refs: exclusions: {', '.join(exclusion_labels)}")
     failures = []
     for path in files:
-        failures.extend(scan_file(root, path, excluded_prefixes, excluded_files))
+        failures.extend(
+            scan_file(root, path, excluded_prefixes, excluded_files, full_pattern)
+        )
     for failure in failures:
         print(failure)
     if failures:

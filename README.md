@@ -6,7 +6,7 @@ Shared [devenv](https://devenv.sh) modules and quality check scripts used across
 
 - `check-comments`: Per-file comment count ratchet checker (`--baseline`, `--skip-prefix`, `--tighten`, `--init-baseline`).
 - `check-bead-refs`: Rejects issue-tracker bead IDs and parenthesised shorthand in source and config files
-  (`--exclude-prefix`, `--exclude-file`, `--corpus`).
+  (`--prefix`, `--exclude-prefix`, `--exclude-file`).
 - `check-enc`: Verifies SOPS-encrypted `.sec.yaml` files carry a `sops` metadata key.
 
 ## Devenv modules

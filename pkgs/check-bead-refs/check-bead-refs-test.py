@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,18 +9,64 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("check-bead-refs.py")
-CORPUS = Path(__file__).with_name("bead-ref-corpus.json")
 SPEC = importlib.util.spec_from_file_location("check_bead_refs", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
-CORPUS_DATA = json.loads(CORPUS.read_text(encoding="utf-8"))
-FULL_ID = next(item for item in CORPUS_DATA["positives"] if not item.startswith("("))
-DEEP_ID = next(
-    item
-    for item in CORPUS_DATA["positives"]
-    if not item.startswith("(") and item.count(".") >= 3
-)
-SHORT_ID = next(item for item in CORPUS_DATA["positives"] if item.startswith("("))
+
+FULL_ID = "bad-penguin-abk"
+DEEP_ID = "bad-penguin-o0h.3.3.2"
+SHORT_ID = "(abk.1)"
+
+POSITIVES = [
+    "bad-penguin-1d8",
+    "bad-penguin-abk.1",
+    "bad-penguin-o0h.3.3.2.2.3",
+    "bad-penguin-anything",
+    "bad-penguin-new-future-id",
+    "(1ps.22)",
+    "(abk.1)",
+    "(ifj.8.3)",
+    "(o0h.3.3.2.2.3)",
+    "(zp2.20)",
+]
+
+NEGATIVES = [
+    "(utf8)",
+    "(sha256)",
+    "(x264)",
+    "(ipv4)",
+    "(v1.2)",
+    "(foo.rs)",
+    "(e.g.)",
+    "(3.14)",
+    "(self.pid)",
+    "(json.loads(value))",
+    "(err.0)",
+    "(value.0)",
+    "(item.1)",
+    "(str(self.pid))",
+    "(std::cmp::Reverse(left.id))",
+    "(v2.0.1)",
+    "(1.2.3)",
+    "(foo-1.2.rs)",
+    "(utf8.rs)",
+    "(sha256sum.sh)",
+]
+
+EXPECTED_MISSES = [
+    "md5.sum",
+    "h264.mp4",
+    "x86.64",
+    "foo.rs",
+    "abk",
+    "o0h",
+    "abc.1",
+    "self.0",
+    "item.1",
+    "err.0",
+    "9q0.3",
+    "<9q0.3>",
+]
 
 
 def run_script(directory, *arguments):
@@ -43,21 +87,27 @@ def make_repo(directory, files):
     subprocess.run(["git", "add", "-A"], cwd=directory, check=True)
 
 
-class CorpusTests(unittest.TestCase):
-    def test_corpus_positives_are_flagged(self):
-        corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
-        for value in corpus["positives"]:
+class PatternTests(unittest.TestCase):
+    def test_positives_are_flagged(self):
+        for value in POSITIVES:
             self.assertTrue(MODULE.find_refs(value), value)
 
-    def test_corpus_negatives_are_not_flagged(self):
-        corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
-        for value in corpus["negatives"]:
+    def test_negatives_are_not_flagged(self):
+        for value in NEGATIVES:
             self.assertEqual(MODULE.find_refs(value), [], value)
 
-    def test_corpus_expected_misses_are_not_flagged(self):
-        corpus = json.loads(CORPUS.read_text(encoding="utf-8"))
-        for value in corpus["expectedMisses"]:
+    def test_expected_misses_are_not_flagged(self):
+        for value in EXPECTED_MISSES:
             self.assertEqual(MODULE.find_refs(value), [], value)
+
+    def test_any_bad_penguin_prefix_is_flagged(self):
+        for value in (
+            "bad-penguin-x",
+            "bad-penguin-brand-new-99",
+            "bad-penguin-ABC.1",
+        ):
+            hits = MODULE.find_refs(value)
+            self.assertEqual(hits, [("full id", value)], value)
 
 
 class OutputTests(unittest.TestCase):

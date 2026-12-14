@@ -26,7 +26,6 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     install -Dm755 check-bead-refs.py "$out/libexec/check-bead-refs/check-bead-refs.py"
-    install -Dm644 bead-ref-corpus.json "$out/libexec/check-bead-refs/bead-ref-corpus.json"
     makeWrapper "${python3}/bin/python3" "$out/bin/check-bead-refs" \
       --add-flags "$out/libexec/check-bead-refs/check-bead-refs.py" \
       --prefix PATH : "${lib.makeBinPath [ git ]}"
